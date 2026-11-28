@@ -467,7 +467,7 @@ function renderizarAgentes() {
     const botoesStatus = ehAtivos
       ? (afastado ? `<button class="btn-acao btn-resolver btn-ag" data-acao="reativar" data-linha="${l.linha}">↩ Voltou a atuar</button>` : `<button class="btn-acao btn-editar btn-ag" data-acao="afastar" data-linha="${l.linha}">⏸ Afastado(a)</button>`)
       : `${!ativo && !emContato ? `<button class="btn-acao btn-editar btn-ag" data-acao="contato" data-linha="${l.linha}">▶ Em contato</button>` : ''}
-          ${!ativo ? `<button class="btn-acao btn-resolver btn-ag" data-acao="ativar" data-linha="${l.linha}">✅ Ativo</button>` : `<button class="btn-acao btn-editar btn-ag" data-acao="reabrir" data-linha="${l.linha}">↩ Reabrir</button>`}`;
+          ${!ativo ? `<button class="btn-acao btn-resolver btn-ag" data-acao="ativar" data-linha="${l.linha}" title="Passa para os ativos (Status Ativo)">✅ Ativar</button>` : `<button class="btn-acao btn-editar btn-ag" data-acao="reabrir" data-linha="${l.linha}">↩ Reabrir</button>`}`;
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
