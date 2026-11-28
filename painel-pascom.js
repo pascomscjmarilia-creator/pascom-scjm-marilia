@@ -6,14 +6,13 @@
 const CONFIG = {
   CLIENT_ID: '172692599350-9ssc0ir4r4j4rtn3v7ksd5i6un41damc.apps.googleusercontent.com',
 
-  // Planilha só da Pascom: abas Agentes_Pascom (novos, A–U) e Agentes_Ativos (ativos, A–T)
-  AGENTES_RANGE: 'Agentes_Pascom!A2:U',
-  AGENTES_ABA: 'Agentes_Pascom',
-  AGENTES_ATIVOS_RANGE: 'Agentes_Ativos!A2:T',
-  AGENTES_ATIVOS_ABA: 'Agentes_Ativos',
+  // Planilha só da Pascom: aba ÚNICA "Agentes" (A–V), novos e ativos juntos.
+  // A sub-aba do painel vem do Status: Novo / Em contato → "Novos agentes"; Ativo / Afastado / Inativo → "Agentes ativos" (unificação 28/11/2026).
+  AGENTES_RANGE: 'Agentes!A2:V',
+  AGENTES_ABA: 'Agentes',
   AGENTES_SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw',
   SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw', // valor padrão das leituras (as funções do painel antigo usam CONFIG.SHEET_ID quando não recebem outra planilha)
-  EXTRAS_ABA: 'Agentes_Pascom', // só para o texto padrão das mensagens de erro
+  EXTRAS_ABA: 'Agentes', // só para o texto padrão das mensagens de erro
 
   // Foto do agente: a foto maior (800 px) vai para o Drive pelo n8n, que confere o login Google antes de guardar
   WEBHOOK_AGENTES_FOTO: 'https://paroquia-scjm-n8n-paroquia.ndjgby.easypanel.host/webhook/agentes-foto',
@@ -31,7 +30,6 @@ const CONFIG = {
 let accessToken = null;
 let linhasAgentes = [];
 let grupoAgentes = 'novos'; // sub-aba aberta: 'novos' | 'ativos'
-let abaAtivosAusente = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -288,7 +286,7 @@ async function enviarFotoAgenteDrive(grandeBase64, nome) {
 async function gravarFotoAgenteNaPlanilha(linhaNumero, miniatura, link) {
   const l = linhasAgentes.find(x => x.linha === linhaNumero);
   if (!l) throw new Error('cadastro não encontrado');
-  const cols = l.grupo === 'ativos' ? 'S' : 'M', colf = l.grupo === 'ativos' ? 'T' : 'N';
+  const cols = 'M', colf = 'N'; // aba única "Agentes": Foto em M e Foto (link) em N
   const resp = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${CONFIG.AGENTES_SHEET_ID}/values:batchUpdate`, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
@@ -354,30 +352,22 @@ async function removerFotoAgente(linhaNumero) {
   catch (e) { alert(mensagemErroGravacao(e, CONFIG.AGENTES_ABA, 'planilha Pascom_Cadastros_e_Atas')); }
 }
 
-// "linha" é a CHAVE única do cadastro no painel (novos: número da linha; ativos: 100000 + número da linha). "linhaReal" é a linha da planilha, "aba" a aba onde ela está.
-const AG_CHAVE_ATIVOS = 100000;
-function lerAgenteNovo(row, idx) {
+// "linha" é a CHAVE única do cadastro no painel (= número da linha na aba "Agentes"; "linhaReal" é o mesmo número, usado nas gravações).
+// O GRUPO vem do Status: Novo / Em contato → 'novos'; Ativo / Afastado / Inativo (ou outro) → 'ativos'. Promover alguém = trocar o Status.
+const STATUS_NOVOS = ['novo', 'em contato'];
+function lerAgente(row, idx) {
+  const status = (row[9] || '').trim() || 'Novo';
+  const grupo = STATUS_NOVOS.includes(norm(status)) ? 'novos' : 'ativos';
   return {
-    grupo: 'novos', aba: CONFIG.AGENTES_ABA, linhaReal: idx + 2, linha: idx + 2, ordem: idx,
+    grupo, aba: CONFIG.AGENTES_ABA, linhaReal: idx + 2, linha: idx + 2, ordem: idx,
     data: row[0] || '', nome: row[1] || '', apelido: row[2] || '', nascimento: row[3] || '', crisma: row[4] || '',
     whatsapp: limparNumero(row[5]), email: row[6] || '', participa: row[7] || '', qual: row[8] || '',
-    status: (row[9] || '').trim() || 'Novo', situacao: (row[10] || '').trim(), desde: (row[11] || '').trim(),
+    status, origem: (row[10] || '').trim(), situacao: grupo === 'ativos' ? 'Já é agente' : 'Novo agente', desde: (row[11] || '').trim(),
     foto: fotoMiniaturaSegura(row[12]),
     fotoLink: /^https:\/\/drive\.google\.com\//.test(String(row[13] || '').trim()) ? String(row[13]).trim() : '',
-    comunidade: row[14] || '', areas: row[15] || '', experiencia: row[16] || '', equipamentos: row[17] || '',
-    disponibilidade: row[18] || '', motivacao: row[19] || '', confirmouEncontro: row[20] || '',
-  };
-}
-function lerAgenteAtivo(row, idx) {
-  return {
-    grupo: 'ativos', aba: CONFIG.AGENTES_ATIVOS_ABA, linhaReal: idx + 2, linha: AG_CHAVE_ATIVOS + idx + 2, ordem: idx,
-    data: row[0] || '', nome: row[1] || '', apelido: row[2] || '', nascimento: row[3] || '', crisma: row[4] || '',
-    whatsapp: limparNumero(row[5]), email: row[6] || '', participa: row[7] || '', qual: row[8] || '',
-    status: (row[9] || '').trim() || 'Ativo', situacao: 'Já é agente', desde: (row[10] || '').trim(),
-    funcao: row[11] || '', atuaEm: row[12] || '', disponibilidade: row[13] || '', equipamentos: row[14] || '',
-    camiseta: row[15] || '', formar: row[16] || '', comunidade: row[17] || '',
-    foto: fotoMiniaturaSegura(row[18]),
-    fotoLink: /^https:\/\/drive\.google\.com\//.test(String(row[19] || '').trim()) ? String(row[19]).trim() : '',
+    comunidade: row[14] || '', areas: row[15] || '', experiencia: row[16] || '', motivacao: row[17] || '', confirmouEncontro: row[18] || '',
+    formar: row[19] || '', funcao: row[20] || '', atualizadoEm: row[21] || '',
+    atuaEm: '', disponibilidade: '', equipamentos: '', camiseta: '',
   };
 }
 
@@ -386,15 +376,8 @@ async function carregarAgentes() {
   statusMsg.textContent = 'Carregando cadastros...';
 
   try {
-    const valoresNovos = await buscarValoresSheet(CONFIG.AGENTES_RANGE, CONFIG.AGENTES_SHEET_ID);
-    // A aba dos ativos pode ainda não existir: isso não impede de ver os novos.
-    let valoresAtivos = []; abaAtivosAusente = false;
-    try { valoresAtivos = await buscarValoresSheet(CONFIG.AGENTES_ATIVOS_RANGE, CONFIG.AGENTES_SHEET_ID); }
-    catch (e) { if (e.message === 'STATUS_400') abaAtivosAusente = true; else throw e; }
-    linhasAgentes = [
-      ...valoresNovos.map(lerAgenteNovo),
-      ...valoresAtivos.map(lerAgenteAtivo),
-    ].filter(l => l.nome || l.apelido);
+    const valores = await buscarValoresSheet(CONFIG.AGENTES_RANGE, CONFIG.AGENTES_SHEET_ID);
+    linhasAgentes = valores.map(lerAgente).filter(l => l.nome || l.apelido);
     renderizarAgentes();
   } catch (e) {
     statusMsg.textContent = e.message === 'SEM_PERMISSAO'
@@ -410,16 +393,16 @@ function trocarGrupoAgentes(grupo) {
   grupoAgentes = grupo === 'ativos' ? 'ativos' : 'novos';
   const filtro = el('filtroStatusAgentes'); filtro.value = '';
   filtro.innerHTML = grupoAgentes === 'ativos'
-    ? '<option value="">Todos os status</option><option value="Ativo">Ativo</option><option value="Afastado">Afastado</option>'
-    : '<option value="">Todos os status</option><option value="Novo">Novo</option><option value="Em contato">Em contato</option><option value="Ativo">Ativo</option>';
+    ? '<option value="">Todos os status</option><option value="Ativo">Ativo</option><option value="Afastado">Afastado</option><option value="Inativo">Inativo</option>'
+    : '<option value="">Todos os status</option><option value="Novo">Novo</option><option value="Em contato">Em contato</option>';
   renderizarAgentes();
 }
 
 // Linhas "rótulo: valor" que aparecem em "Ver dados" (só o que foi preenchido)
 function dadosExtrasAgente(l) {
-  const campos = l.grupo === 'ativos'
-    ? [['Comunidade', l.comunidade], ['Função atual', l.funcao], ['Atua em', l.atuaEm], ['Disponibilidade', l.disponibilidade], ['Equipamentos', l.equipamentos], ['Camiseta', l.camiseta], ['Pode ajudar a formar novos', l.formar]]
-    : [['Comunidade', l.comunidade], ['Áreas de interesse', l.areas], ['Experiência anterior', l.experiencia], ['Equipamentos', l.equipamentos], ['Disponibilidade', l.disponibilidade], ['Por que quer ser agente', l.motivacao], ['Confirmou o 1º encontro', l.confirmouEncontro]];
+  // aba única: mostra tudo o que estiver preenchido, venha de qual formulário vier
+  const campos = [['Comunidade', l.comunidade], ['Função atual', l.funcao], ['Pode ajudar a formar novos', l.formar], ['Áreas de interesse', l.areas], ['Experiência anterior', l.experiencia],
+    ['Por que quer ser agente', l.motivacao], ['Confirmou o 1º encontro', l.confirmouEncontro], ['Origem do cadastro', l.origem]];
   return campos.filter(([, v]) => String(v || '').trim());
 }
 
@@ -449,9 +432,7 @@ function renderizarAgentes() {
     return bateTexto && bateCrisma && bateStatus;
   }).sort((a, b) => (valorDataHora(b.data) - valorDataHora(a.data)) || (b.ordem - a.ordem)); // mais novos no topo
 
-  statusMsg.textContent = grupoAgentes === 'ativos' && abaAtivosAusente
-    ? 'A aba "' + CONFIG.AGENTES_ATIVOS_ABA + '" ainda não existe na planilha Pascom_Cadastros_e_Atas. Crie a aba (veja as instruções) e clique em Atualizar.'
-    : doGrupo.length + ' cadastro(s) encontrado(s)' + (filtrados.length !== doGrupo.length ? ' · ' + filtrados.length + ' no filtro.' : '.');
+  statusMsg.textContent = doGrupo.length + ' cadastro(s) encontrado(s)' + (filtrados.length !== doGrupo.length ? ' · ' + filtrados.length + ' no filtro.' : '.');
 
   const corpo = el('tabelaAgentesCorpo');
   corpo.innerHTML = '';
@@ -659,11 +640,12 @@ async function atualizarStatusAgente(chave, novoStatus) {
   const l = linhasAgentes.find(x => x.linha === chave);
   if (!l) return;
   const dados = [{ range: `${l.aba}!J${l.linhaReal}`, values: [[novoStatus]] }];
-  // NOVOS: marcar como "Ativo" também registra "Já é agente" e "Agente desde" (mês/ano de hoje, se a pessoa ainda não tinha informado), nas colunas K e L.
-  if (l.grupo === 'novos' && novoStatus === 'Ativo' && norm(l.situacao) !== 'ja e agente') {
+  // NOVO marcado como "Ativo": passa para "Agentes ativos" (mesma linha) e, se ainda não tinha, ganha "Agente desde" = mês/ano de hoje (coluna L).
+  // A coluna K ("Origem do cadastro") nunca muda: guarda por qual formulário a pessoa entrou.
+  if (l.grupo === 'novos' && novoStatus === 'Ativo' && !l.desde) {
     const hoje = new Date();
     const mesAno = String(hoje.getMonth() + 1).padStart(2, '0') + '/' + hoje.getFullYear();
-    dados.push({ range: `${l.aba}!K${l.linhaReal}:L${l.linhaReal}`, values: [['Já é agente', l.desde || mesAno]] });
+    dados.push({ range: `${l.aba}!L${l.linhaReal}`, values: [[mesAno]] });
   }
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${CONFIG.AGENTES_SHEET_ID}/values:batchUpdate`;
 

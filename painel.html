@@ -65,7 +65,7 @@
         <div id="ajudaAgentes" class="ajuda-texto no-print" hidden style="margin-bottom:12px;">
           <p><strong>O que é esta aba:</strong> aqui aparecem, sozinhos, os cadastros de quem quer ser <em>agente da Pascom</em>. Ninguém precisa digitar nada: a pessoa preenche o formulário e o cadastro cai aqui.</p>
 
-          <p><strong>Dois cadastros, dois links:</strong> quem quer entrar e quem já serve na Pascom usam formulários separados. Cada um cai na sua sub-aba:</p>
+          <p><strong>Dois cadastros, dois links:</strong> quem quer entrar e quem já serve na Pascom usam formulários separados, mas todos ficam na mesma aba <em>Agentes</em> da planilha. A sub-aba do painel vem do <em>Status</em>: <em>Novo</em> e <em>Em contato</em> aparecem em 🆕 Novos agentes; <em>Ativo</em>, <em>Afastado</em> e <em>Inativo</em> em ⭐ Agentes ativos. Ao tocar em <em>✅ Ativo</em>, a pessoa passa sozinha para os agentes ativos. Os links:</p>
           <p><strong>🆕 Novos agentes</strong> (quem quer entrar na Pascom):</p>
           <p class="exemplo" id="linkFormAgentes">https://pascomscjmarilia-creator.github.io/pascom-scjm-marilia/agente-pascom-novo.html</p>
           <p><button type="button" class="btn-acao btn-editar btn-copiar-link-ag" data-alvo="linkFormAgentes">📋 Copiar link dos novos agentes</button> <span class="msg-copiar-link" style="color:#276e35; font-weight:600;"></span></p>
@@ -96,8 +96,8 @@
           <p><strong>Se algo não aparecer:</strong> clique em <em>🔄 Atualizar</em>. Se o cadastro continuar sem aparecer, ou se o painel avisar que a aba não existe, chame a equipe da Pascom.</p>
         </div>
 
-        <p id="introAgentesNovos" class="modal-intro no-print" style="margin:0 0 10px;">Cadastros feitos pelo formulário <strong>agente-pascom-novo.html</strong> (quem quer entrar na Pascom). Toque em <em>Ver dados</em> para abrir nascimento, e-mail, interesses e disponibilidade, ou em <em>📄 Ficha</em> para abrir a ficha já preenchida e imprimir.</p>
-        <p id="introAgentesAtivos" class="modal-intro no-print" style="margin:0 0 10px;" hidden>Cadastros feitos pelo formulário <strong>agente-pascom-ativo.html</strong> (quem já é agente da Pascom): função, onde atua, disponibilidade, equipamentos e camiseta. Toque em <em>Ver dados</em> para abrir tudo, ou em <em>📄 Ficha</em> para a ficha preenchida.</p>
+        <p id="introAgentesNovos" class="modal-intro no-print" style="margin:0 0 10px;">Quem quer entrar na Pascom (Status <strong>Novo</strong> ou <strong>Em contato</strong>). Toque em <em>Ver dados</em> para abrir nascimento, e-mail, interesses e disponibilidade, ou em <em>📄 Ficha</em> para abrir a ficha já preenchida e imprimir.</p>
+        <p id="introAgentesAtivos" class="modal-intro no-print" style="margin:0 0 10px;" hidden>Quem já serve na Pascom (Status <strong>Ativo</strong>, <strong>Afastado</strong> ou <strong>Inativo</strong>), tenha vindo do formulário de agentes ativos ou promovido dos novos. Toque em <em>Ver dados</em> para abrir tudo, ou em <em>📄 Ficha</em> para a ficha preenchida.</p>
 
         <p id="statusMsgAgentes" class="status"></p>
 
@@ -121,6 +121,6 @@
     </section>
   </main>
 
-  <script src="painel-pascom.js?v=20261126b"></script>
+  <script src="painel-pascom.js?v=20261128a"></script>
 </body>
 </html>
