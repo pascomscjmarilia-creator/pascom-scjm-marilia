@@ -843,3 +843,19 @@ a.btn-inicio:focus-visible { outline: 3px solid var(--vinho, #7a1f2b); outline-o
 .escala-titulo { margin: 0 0 10px; color: var(--vinho, #7a1f2b); }
 tr.escala-proxima, tr.escala-proxima td { background: #fff4d6; }
 #abaEscalas[hidden], #abaAgentes[hidden] { display: none; }
+
+/* Nova escala */
+.nova-caixa { background: #fff; border: 1px solid var(--cinza-borda); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+.nova-caixa h3, .nova-titulo { margin: 0 0 8px; font-size: 1rem; color: var(--vinho, #7a1f2b); }
+.nova-linha { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.nova-linha label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; }
+.nova-linha input[type="date"], .nova-linha input[type="time"] { padding: 7px 9px; border: 1px solid var(--cinza-borda); border-radius: 6px; font: inherit; }
+.btn-nova { background: var(--vinho, #7a1f2b); color: #fff; border: 1px solid var(--vinho, #7a1f2b); border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.btn-nova.secundario { background: #fff; color: var(--vinho, #7a1f2b); }
+.btn-nova:disabled { opacity: 0.6; cursor: wait; }
+.btn-nova[hidden] { display: none; }
+#tabelaNova input[type="text"] { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--cinza-borda); border-radius: 6px; font: inherit; }
+@media (max-width: 640px) {
+  #tabelaNova td input[type="text"] { flex: 1 1 100%; }
+  #tabelaNova td[data-label="Observação"]::before { display: block; }
+}

@@ -8,7 +8,7 @@
 <meta property="og:description" content="Painel interno de cadastro de agentes da Pascom.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://pascomscjmarilia-creator.github.io/pascom-scjm-marilia/og-image.png">
-<link rel="stylesheet" href="style.css?v=20261203a">
+<link rel="stylesheet" href="style.css?v=20261203b">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -125,6 +125,13 @@
       <div id="abaEscalas" class="conteudo-aba" hidden>
         <h2 class="escala-titulo">📅 Escala - Datashow</h2>
 
+        <div class="sub-abas-agentes no-print" role="group" aria-label="Escala atual ou nova escala">
+          <button type="button" id="btnEscalaAtual" class="sub-aba-ag ativa" aria-pressed="true">📋 Escala atual</button>
+          <button type="button" id="btnEscalaNova" class="sub-aba-ag" aria-pressed="false">➕ Nova escala</button>
+        </div>
+
+        <div id="subEscalaAtual">
+
         <div class="filtros">
           <input type="text" id="buscaEscala" placeholder="Buscar por nome...">
           <select id="filtroFuncaoEscala"><option value="">Todas as funções</option></select>
@@ -167,12 +174,75 @@
           </thead>
           <tbody id="tabelaEscalaCorpo"></tbody>
         </table>
+        </div>
+
+        <div id="subEscalaNova" hidden>
+          <div class="no-print" style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
+            <button type="button" class="btn-ajuda" data-ajuda="ajudaNova" aria-expanded="false" aria-label="Como criar uma nova escala">?</button>
+            <span class="modal-intro" style="margin:0;">Toque no <strong>?</strong> para ver como criar a escala.</span>
+          </div>
+
+          <div id="ajudaNova" class="ajuda-texto no-print" hidden style="margin-bottom:12px;">
+            <p><strong>1.</strong> Escolha o período e os horários de costume e toque em <em>📆 Gerar datas</em>. Datas que já estão na escala ficam de fora.</p>
+            <p><strong>2.</strong> Para festas, novenas e feriados, use <em>Data especial</em>.</p>
+            <p><strong>3.</strong> Escolha o responsável de cada horário. Ao escolher um nome da lista, o WhatsApp é preenchido sozinho. Nome novo pode ser digitado.</p>
+            <p><strong>4.</strong> Toque em <em>💾 Salvar na planilha</em>. Antes disso nada é gravado: se recarregar a página, o rascunho se perde.</p>
+            <p><strong>Para corrigir depois de salvo:</strong> edite a linha na planilha <em>Pascom_Cadastros_e_Atas</em>, aba <em>Escalas</em>.</p>
+          </div>
+
+          <div class="nova-caixa">
+            <h3>1. Gerar as datas do período</h3>
+            <div class="nova-linha">
+              <label>De <input type="date" id="novaInicio"></label>
+              <label>Até <input type="date" id="novaFim"></label>
+            </div>
+            <div class="nova-linha">
+              <label class="nova-opcao"><input type="checkbox" id="padraoSabado" checked> Sábado 19h30</label>
+              <label class="nova-opcao"><input type="checkbox" id="padraoDomManha" checked> Domingo 10h</label>
+              <label class="nova-opcao"><input type="checkbox" id="padraoDomNoite" checked> Domingo 19h</label>
+              <button type="button" id="btnGerarDatas" class="btn-nova">📆 Gerar datas</button>
+            </div>
+          </div>
+
+          <div class="nova-caixa">
+            <h3>2. Data especial (festas, novenas, feriados)</h3>
+            <div class="nova-linha">
+              <label>Dia <input type="date" id="extraData"></label>
+              <label>Horário <input type="time" id="extraHora"></label>
+              <button type="button" id="btnAdicionarData" class="btn-nova">➕ Adicionar</button>
+            </div>
+          </div>
+
+          <h3 class="nova-titulo">3. Escolher os responsáveis e salvar</h3>
+          <p id="statusMsgNova" class="status" role="status"></p>
+          <p><button type="button" id="btnEntrarDeNovo" class="btn-nova" hidden>🔑 Entrar de novo (o rascunho continua aqui)</button></p>
+
+          <table id="tabelaNova">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Horário</th>
+                <th>Responsável</th>
+                <th>WhatsApp</th>
+                <th>Observação</th>
+                <th class="no-print">Tirar</th>
+              </tr>
+            </thead>
+            <tbody id="tabelaNovaCorpo"></tbody>
+          </table>
+          <datalist id="listaPessoas"></datalist>
+
+          <div class="nova-linha no-print" style="margin-top:14px;">
+            <button type="button" id="btnSalvarEscala" class="btn-nova">💾 Salvar na planilha</button>
+            <button type="button" id="btnLimparRascunho" class="btn-nova secundario">Limpar rascunho</button>
+          </div>
+        </div>
       </div>
 
       
     </section>
   </main>
 
-  <script src="painel-pascom.js?v=20261203a"></script>
+  <script src="painel-pascom.js?v=20261203b"></script>
 </body>
 </html>

@@ -15,6 +15,7 @@ const CONFIG = {
   // Escalas (mesma planilha), aba "Escalas": A Data · B Horário · C Função · D Responsável · E WhatsApp · F Observação
   ESCALAS_RANGE: 'Escalas!A2:F',
   ESCALAS_ABA: 'Escalas',
+  ESCALAS_FUNCAO: 'Datashow',
 
   SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw', // valor padrão das leituras (as funções do painel antigo usam CONFIG.SHEET_ID quando não recebem outra planilha)
   EXTRAS_ABA: 'Agentes', // só para o texto padrão das mensagens de erro
@@ -33,6 +34,7 @@ const CONFIG = {
 // ============================================================
 
 let accessToken = null;
+let clienteGoogle = null; // guardado para renovar o login sem perder o rascunho da nova escala
 let linhasAgentes = [];
 let grupoAgentes = 'novos'; // sub-aba aberta: 'novos' | 'ativos'
 
@@ -63,6 +65,7 @@ function iniciarBotaoGoogle(tentativas) {
         await handleLoginSucesso();
       },
     });
+    clienteGoogle = tokenClient;
     const btn = document.createElement('button');
     btn.textContent = 'Entrar com Google';
     btn.className = 'btn-google';
@@ -137,6 +140,14 @@ async function buscarValoresSheet(range, sheetId) {
 }
 
 function sair() {
+  if (rascunhoComNomes() && !confirm('A nova escala ainda não foi salva. Sair mesmo assim e perder o rascunho?')) return;
+  rascunhoEscala = [];
+  renderizarRascunho();
+  el('listaPessoas').innerHTML = '';
+  el('novaInicio').value = ''; el('novaFim').value = '';
+  el('statusMsgNova').textContent = '';
+  el('btnEntrarDeNovo').hidden = true;
+  trocarSubEscala('atual');
   if (accessToken && window.google && google.accounts) { google.accounts.oauth2.revoke(accessToken, () => {}); }
   accessToken = null;
   linhasAgentes = [];
@@ -672,7 +683,7 @@ async function atualizarStatusAgente(chave, novoStatus) {
 }
 
 
-// ---------- Escalas (aba "Escalas" da planilha da Pascom; só leitura no painel) ----------
+// ---------- Escalas (aba "Escalas" da planilha da Pascom; o painel lê e acrescenta linhas; correções são feitas na planilha) ----------
 let linhasEscala = [];
 
 // "05/12/2026" -> Date; qualquer outra coisa (sem ano, data impossível) -> null
@@ -731,7 +742,7 @@ async function carregarEscalas() {
     statusMsg.textContent = e.message === 'SEM_PERMISSAO'
       ? 'Sua conta Google não tem permissão de acesso à planilha da Pascom.'
       : e.message === 'STATUS_400'
-        ? 'A aba "' + CONFIG.ESCALAS_ABA + '" ainda não existe na planilha Pascom_Cadastros_e_Atas. Crie a aba e toque em Atualizar.'
+        ? 'Ainda não há escala salva (a aba "' + CONFIG.ESCALAS_ABA + '" não existe na planilha). Monte a primeira em "➕ Nova escala".'
         : 'Erro ao carregar a escala. Tente de novo.';
   }
 }
@@ -774,6 +785,218 @@ function renderizarEscalas() {
   }).join('');
 }
 
+// ---------- Nova escala: gera as datas, escolhe os responsáveis e acrescenta na aba "Escalas" ----------
+const HORARIOS_PADRAO = [
+  { id: 'padraoSabado', semana: 6, horario: '19h30' },
+  { id: 'padraoDomManha', semana: 0, horario: '10h' },
+  { id: 'padraoDomNoite', semana: 0, horario: '19h' },
+];
+const CABECALHO_ESCALA = ['Data', 'Horário', 'Função', 'Responsável', 'WhatsApp', 'Observação'];
+let rascunhoEscala = []; // { id, dia, horario, nome, whatsapp, obs, telAuto }
+let proximoIdRascunho = 1;
+let gravandoEscala = false;
+
+const dois = (n) => String(n).padStart(2, '0');
+function textoData(d) { return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear(); }
+function valorCampoData(d) { return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()); }
+function lerCampoData(v) {
+  const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? dataEscala(m[3] + '/' + m[2] + '/' + m[1]) : null;
+}
+// "19:30" -> "19h30", "10:00" -> "10h"
+function horarioDoCampo(v) {
+  const m = String(v || '').match(/^(\d{2}):(\d{2})/);
+  return m ? Number(m[1]) + 'h' + (m[2] === '00' ? '' : m[2]) : '';
+}
+function chaveEscala(dia, horario) { return textoData(dia) + '|' + minutosEscala(horario); }
+// Horários de datashow que já existem na escala salva (linha sem função conta como datashow)
+function chavesSalvas(linhas) {
+  return new Set(linhas.filter(l => l.dia && (!l.funcao || norm(l.funcao) === norm(CONFIG.ESCALAS_FUNCAO))).map(l => chaveEscala(l.dia, l.horario)));
+}
+function rascunhoComNomes() { return rascunhoEscala.some(r => r.nome.trim()); }
+
+function telefoneEscala(numero) {
+  let d = String(numero || '').replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return String(numero || '').trim();
+}
+// Quem pode ser escolhido: quem já apareceu na escala (vale o telefone mais recente) e os agentes com Status "Ativo"
+function pessoasEscala() {
+  const mapa = new Map();
+  [...linhasEscala].sort((a, b) => (a.dia ? a.dia.getTime() : 0) - (b.dia ? b.dia.getTime() : 0)).forEach((l) => {
+    if (!l.nome) return;
+    const antes = mapa.get(norm(l.nome));
+    mapa.set(norm(l.nome), { nome: l.nome, whatsapp: l.whatsapp || (antes ? antes.whatsapp : '') });
+  });
+  linhasAgentes.filter(a => norm(a.status) === 'ativo').forEach((a) => {
+    const nome = String(a.apelido || a.nome).trim();
+    if (nome && !mapa.has(norm(nome))) mapa.set(norm(nome), { nome, whatsapp: telefoneEscala(a.whatsapp) });
+  });
+  return mapa;
+}
+function atualizarListaPessoas() {
+  const nomes = [...pessoasEscala().values()].map(p => p.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  el('listaPessoas').innerHTML = nomes.map(n => `<option value="${escapeAttr(escapeHtml(n))}"></option>`).join('');
+}
+
+// Período sugerido: do dia seguinte ao último da escala (ou hoje) até o fim do mês seguinte
+function sugerirPeriodo() {
+  if (el('novaInicio').value || el('novaFim').value) return;
+  const dias = linhasEscala.filter(l => l.dia).map(l => l.dia.getTime());
+  let ini = inicioDeHoje();
+  if (dias.length) {
+    const ultimo = new Date(Math.max(...dias));
+    const seguinte = new Date(ultimo.getFullYear(), ultimo.getMonth(), ultimo.getDate() + 1);
+    if (seguinte > ini) ini = seguinte;
+  }
+  el('novaInicio').value = valorCampoData(ini);
+  el('novaFim').value = valorCampoData(new Date(ini.getFullYear(), ini.getMonth() + 2, 0));
+}
+
+// Põe um horário no rascunho; devolve false se ele já existe (salvo ou no próprio rascunho)
+function incluirNoRascunho(dia, horario, salvas) {
+  const chave = chaveEscala(dia, horario);
+  if (salvas.has(chave) || rascunhoEscala.some(r => chaveEscala(r.dia, r.horario) === chave)) return false;
+  rascunhoEscala.push({ id: proximoIdRascunho++, dia, horario, nome: '', whatsapp: '', obs: '', telAuto: false });
+  return true;
+}
+function gerarDatas() {
+  const msg = el('statusMsgNova');
+  const ini = lerCampoData(el('novaInicio').value), fim = lerCampoData(el('novaFim').value);
+  const marcados = HORARIOS_PADRAO.filter(h => el(h.id).checked);
+  if (!ini || !fim) { msg.textContent = 'Preencha as datas "De" e "Até".'; return; }
+  if (fim < ini) { msg.textContent = 'A data "Até" está antes da data "De".'; return; }
+  if ((fim - ini) / 86400000 > 190) { msg.textContent = 'Escolha um período de até 6 meses.'; return; }
+  if (!marcados.length) { msg.textContent = 'Marque pelo menos um horário.'; return; }
+  const salvas = chavesSalvas(linhasEscala);
+  let novas = 0, fora = 0;
+  for (let d = new Date(ini); d <= fim; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    marcados.filter(h => h.semana === d.getDay()).forEach((h) => { if (incluirNoRascunho(new Date(d), h.horario, salvas)) novas++; else fora++; });
+  }
+  renderizarRascunho();
+  msg.textContent = novas + ' horário(s) acrescentado(s).' + (fora ? ' ' + fora + ' já estava(m) na escala ou no rascunho.' : '') + ' ' + resumoRascunho();
+}
+function adicionarDataEspecial() {
+  const msg = el('statusMsgNova');
+  const dia = lerCampoData(el('extraData').value), horario = horarioDoCampo(el('extraHora').value);
+  if (!dia || !horario) { msg.textContent = 'Preencha o dia e o horário da data especial.'; return; }
+  if (!incluirNoRascunho(dia, horario, chavesSalvas(linhasEscala))) { msg.textContent = textoData(dia) + ' às ' + horario + ' já está na escala ou no rascunho.'; return; }
+  renderizarRascunho();
+  msg.textContent = textoData(dia) + ' às ' + horario + ' acrescentado. ' + resumoRascunho();
+}
+function resumoRascunho() {
+  if (!rascunhoEscala.length) return '';
+  const sem = rascunhoEscala.filter(r => !r.nome.trim()).length;
+  return 'Rascunho: ' + rascunhoEscala.length + ' horário(s)' + (sem ? ', ' + sem + ' sem responsável.' : ', todos com responsável.');
+}
+function renderizarRascunho() {
+  rascunhoEscala.sort((a, b) => (a.dia - b.dia) || (minutosEscala(a.horario) - minutosEscala(b.horario)));
+  const corpo = el('tabelaNovaCorpo');
+  if (!rascunhoEscala.length) { corpo.innerHTML = '<tr><td colspan="6">Nenhuma data no rascunho. Use o passo 1 ou o passo 2.</td></tr>'; return; }
+  const campo = (r, nome, extra) => `<input type="text" data-id="${r.id}" data-campo="${nome}" value="${escapeAttr(escapeHtml(r[nome]))}" ${extra}>`;
+  corpo.innerHTML = rascunhoEscala.map((r) => {
+    const quando = textoData(r.dia) + ' ' + r.horario;
+    return `<tr>
+      <td data-label="Data"><strong>${textoData(r.dia)}</strong><br><small>${diaSemanaEscala(r.dia)}</small></td>
+      <td data-label="Horário">${escapeHtml(r.horario)}</td>
+      <td data-label="Responsável">${campo(r, 'nome', `list="listaPessoas" autocomplete="off" placeholder="Escolha ou digite" aria-label="Responsável em ${quando}"`)}</td>
+      <td data-label="WhatsApp">${campo(r, 'whatsapp', `inputmode="tel" autocomplete="off" placeholder="(14) 90000-0000" aria-label="WhatsApp em ${quando}"`)}</td>
+      <td data-label="Observação">${campo(r, 'obs', `autocomplete="off" aria-label="Observação em ${quando}"`)}</td>
+      <td data-label="Ação" class="no-print"><button type="button" class="btn-acao btn-excluir" data-remover="${r.id}" aria-label="Tirar ${quando} do rascunho">✖</button></td>
+    </tr>`;
+  }).join('');
+}
+function digitarNoRascunho(campo) {
+  const r = rascunhoEscala.find(x => x.id === Number(campo.dataset.id));
+  if (!r) return;
+  r[campo.dataset.campo] = campo.value;
+  if (campo.dataset.campo === 'whatsapp') r.telAuto = false;
+  if (campo.dataset.campo === 'nome' && (!r.whatsapp || r.telAuto)) {
+    // o telefone acompanha o nome escolhido; ao trocar de nome, o telefone automático do anterior sai
+    const p = pessoasEscala().get(norm(campo.value.trim()));
+    r.whatsapp = p ? p.whatsapp : '';
+    r.telAuto = !!(p && p.whatsapp);
+    const tel = el('tabelaNovaCorpo').querySelector(`input[data-id="${r.id}"][data-campo="whatsapp"]`);
+    if (tel) tel.value = r.whatsapp;
+  }
+  el('statusMsgNova').textContent = resumoRascunho();
+}
+
+async function pedirSheets(caminho, corpo) {
+  const resp = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + CONFIG.AGENTES_SHEET_ID + caminho, corpo
+    ? { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }
+    : { headers: { Authorization: 'Bearer ' + accessToken } });
+  if (!resp.ok) { const err = new Error('status ' + resp.status); err.status = resp.status; throw err; }
+  return resp.json();
+}
+// Lê a aba inteira antes de gravar; se ela ainda não existir, cria
+async function lerEscalaParaGravar() {
+  try {
+    return (await pedirSheets('/values/' + encodeURIComponent(CONFIG.ESCALAS_ABA + '!A1:F'))).values || [];
+  } catch (e) {
+    if (e.status !== 400) throw e;
+    await pedirSheets(':batchUpdate', { requests: [{ addSheet: { properties: { title: CONFIG.ESCALAS_ABA } } }] });
+    return [];
+  }
+}
+async function salvarEscalaNova() {
+  if (gravandoEscala) return;
+  const msg = el('statusMsgNova');
+  const total = rascunhoEscala.length;
+  if (!total) { msg.textContent = 'Monte as datas antes de salvar.'; return; }
+  const sem = rascunhoEscala.filter(r => !r.nome.trim()).length;
+  if (!confirm('Salvar ' + total + ' horário(s) na escala?' + (sem ? '\n\nAtenção: ' + sem + ' ainda sem responsável.' : ''))) return;
+  gravandoEscala = true;
+  el('btnSalvarEscala').disabled = true;
+  el('btnEntrarDeNovo').hidden = true;
+  msg.textContent = 'Salvando...';
+  try {
+    const atuais = await lerEscalaParaGravar();
+    const salvas = chavesSalvas(atuais.slice(1).map(row => ({ dia: dataEscala(row[0]), horario: row[1] || '', funcao: (row[2] || '').trim() })));
+    const repetidos = rascunhoEscala.filter(r => salvas.has(chaveEscala(r.dia, r.horario)));
+    if (repetidos.length) {
+      msg.textContent = 'Não salvei nada: ' + repetidos.map(r => textoData(r.dia) + ' ' + r.horario).join(', ') +
+        ' já está(ão) na escala (alguém pode ter salvo antes). Tire do rascunho e salve de novo.';
+      return;
+    }
+    // RAW: o texto é gravado como foi digitado (data não troca dia por mês e nada vira fórmula)
+    const linhas = rascunhoEscala.map(r => [textoData(r.dia), r.horario, CONFIG.ESCALAS_FUNCAO, r.nome.trim(), r.whatsapp.trim(), r.obs.trim()]);
+    if (!atuais.length) linhas.unshift(CABECALHO_ESCALA);
+    await pedirSheets('/values/' + encodeURIComponent(CONFIG.ESCALAS_ABA + '!A:F') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { values: linhas });
+    rascunhoEscala = [];
+    renderizarRascunho();
+    el('novaInicio').value = ''; el('novaFim').value = '';
+    msg.textContent = '';
+    await carregarEscalas();
+    el('buscaEscala').value = ''; el('filtroFuncaoEscala').value = ''; el('filtroPeriodoEscala').value = 'proximas';
+    renderizarEscalas();
+    trocarSubEscala('atual');
+    el('statusMsgEscala').textContent = '✅ ' + total + ' horário(s) salvos na escala. ' + el('statusMsgEscala').textContent;
+  } catch (e) {
+    if (e.status === 401) {
+      msg.textContent = 'Sua sessão do Google expirou e nada foi salvo. Entre de novo e toque em Salvar.';
+      el('btnEntrarDeNovo').hidden = false;
+    } else {
+      msg.textContent = mensagemErroGravacao(e, CONFIG.ESCALAS_ABA, 'planilha Pascom_Cadastros_e_Atas');
+    }
+  } finally {
+    gravandoEscala = false;
+    el('btnSalvarEscala').disabled = false;
+  }
+}
+function trocarSubEscala(qual) {
+  const nova = qual === 'nova';
+  el('subEscalaNova').hidden = !nova;
+  el('subEscalaAtual').hidden = nova;
+  [['btnEscalaAtual', !nova], ['btnEscalaNova', nova]].forEach(([id, ativa]) => {
+    el(id).classList.toggle('ativa', ativa);
+    el(id).setAttribute('aria-pressed', String(ativa));
+  });
+  if (nova) { sugerirPeriodo(); atualizarListaPessoas(); renderizarRascunho(); }
+}
+
 function trocarAbaPrincipal(aba) {
   const escalas = aba === 'escalas';
   el('abaEscalas').hidden = !escalas;
@@ -795,6 +1018,25 @@ window.addEventListener('DOMContentLoaded', () => {
   el('filtroPeriodoEscala').addEventListener('change', renderizarEscalas);
   el('btnAtualizarEscala').addEventListener('click', carregarEscalas);
   el('btnImprimirEscala').addEventListener('click', () => window.print());
+  // Nova escala
+  el('btnEscalaAtual').addEventListener('click', () => trocarSubEscala('atual'));
+  el('btnEscalaNova').addEventListener('click', () => trocarSubEscala('nova'));
+  el('btnGerarDatas').addEventListener('click', gerarDatas);
+  el('btnAdicionarData').addEventListener('click', adicionarDataEspecial);
+  el('btnSalvarEscala').addEventListener('click', salvarEscalaNova);
+  el('btnEntrarDeNovo').addEventListener('click', () => { el('btnEntrarDeNovo').hidden = true; el('statusMsgNova').textContent = resumoRascunho(); if (clienteGoogle) clienteGoogle.requestAccessToken(); });
+  el('btnLimparRascunho').addEventListener('click', () => {
+    if (rascunhoEscala.length && !confirm('Apagar o rascunho da nova escala? A escala já salva não muda.')) return;
+    rascunhoEscala = []; renderizarRascunho(); el('statusMsgNova').textContent = '';
+  });
+  el('tabelaNovaCorpo').addEventListener('input', (e) => { if (e.target.dataset.campo) digitarNoRascunho(e.target); });
+  el('tabelaNovaCorpo').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-remover]');
+    if (!b) return;
+    rascunhoEscala = rascunhoEscala.filter(r => r.id !== Number(b.dataset.remover));
+    renderizarRascunho(); el('statusMsgNova').textContent = resumoRascunho();
+  });
+  window.addEventListener('beforeunload', (e) => { if (rascunhoComNomes()) { e.preventDefault(); e.returnValue = ''; } });
   el('abaEscalas').addEventListener('click', (e) => {
     const b = e.target.closest('.btn-ajuda');
     if (!b) return;
