@@ -8,7 +8,7 @@
 <meta property="og:description" content="Painel interno de cadastro de agentes da Pascom.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://pascomscjmarilia-creator.github.io/pascom-scjm-marilia/og-image.png">
-<link rel="stylesheet" href="style.css?v=20261123a">
+<link rel="stylesheet" href="style.css?v=20261203a">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -33,6 +33,11 @@
 
     <section id="appScreen" class="app-screen" hidden>
       <p class="no-print" style="margin:0 0 14px;"><a class="btn-inicio" href="index.html">🏠 Página inicial da Pascom</a></p>
+
+<div class="abas-principais no-print" role="group" aria-label="Seções do painel">
+        <button type="button" id="btnAbaAgentes" class="sub-aba-ag ativa" aria-pressed="true">👥 Agentes</button>
+        <button type="button" id="btnAbaEscalas" class="sub-aba-ag" aria-pressed="false">📅 Escalas</button>
+      </div>
 
 <div id="abaAgentes" class="conteudo-aba">
         <div class="sub-abas-agentes no-print" role="group" aria-label="Grupo de agentes">
@@ -117,10 +122,57 @@
         </table>
       </div>
 
+      <div id="abaEscalas" class="conteudo-aba" hidden>
+        <h2 class="escala-titulo">📅 Escalas</h2>
+
+        <div class="filtros">
+          <input type="text" id="buscaEscala" placeholder="Buscar por nome...">
+          <select id="filtroFuncaoEscala"><option value="">Todas as funções</option></select>
+          <select id="filtroPeriodoEscala">
+            <option value="proximas">Próximas</option>
+            <option value="passadas">Já passaram</option>
+            <option value="todas">Todas</option>
+          </select>
+          <button id="btnAtualizarEscala" title="Recarregar dados da planilha">🔄 Atualizar</button>
+          <button id="btnImprimirEscala" title="Imprimir a lista filtrada">🖨️ Imprimir lista</button>
+        </div>
+
+        <div class="no-print" style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
+          <button type="button" class="btn-ajuda" data-ajuda="ajudaEscala" aria-expanded="false" aria-label="Como funciona a aba Escalas">?</button>
+          <span class="modal-intro" style="margin:0;">Toque no <strong>?</strong> para ver como funciona esta aba.</span>
+        </div>
+
+        <div id="ajudaEscala" class="ajuda-texto no-print" hidden style="margin-bottom:12px;">
+          <p><strong>O que é esta aba:</strong> a escala de quem serve em cada missa ou celebração (datashow e outras funções).</p>
+          <p><strong>Como mudar a escala:</strong> abra a planilha <em>Pascom_Cadastros_e_Atas</em>, aba <em>Escalas</em>, e edite as linhas. Colunas: <em>Data</em> (dia/mês/ano) · <em>Horário</em> · <em>Função</em> · <em>Responsável</em> · <em>WhatsApp</em> · <em>Observação</em>. Depois toque em <em>🔄 Atualizar</em>.</p>
+          <p><strong>💬 Lembrar:</strong> abre o WhatsApp da pessoa com a mensagem de lembrete já escrita. Nada é enviado sozinho: confira e toque em enviar.</p>
+          <p><strong>Destaque amarelo:</strong> é o próximo dia da escala.</p>
+          <p><strong>Cuidados:</strong> a lista tem telefones. Imprima só o necessário e clique em <em>Sair</em> ao terminar em um computador de uso comum.</p>
+        </div>
+
+        <p class="modal-intro" style="margin:0 0 10px;">Chegar <strong>30 minutos antes</strong>.</p>
+
+        <p id="statusMsgEscala" class="status"></p>
+
+        <table id="tabelaEscala">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Horário</th>
+              <th>Função</th>
+              <th>Responsável</th>
+              <th>WhatsApp</th>
+              <th class="no-print">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="tabelaEscalaCorpo"></tbody>
+        </table>
+      </div>
+
       
     </section>
   </main>
 
-  <script src="painel-pascom.js?v=20261128b"></script>
+  <script src="painel-pascom.js?v=20261203a"></script>
 </body>
 </html>

@@ -11,6 +11,11 @@ const CONFIG = {
   AGENTES_RANGE: 'Agentes!A2:V',
   AGENTES_ABA: 'Agentes',
   AGENTES_SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw',
+
+  // Escalas (mesma planilha), aba "Escalas": A Data · B Horário · C Função · D Responsável · E WhatsApp · F Observação
+  ESCALAS_RANGE: 'Escalas!A2:F',
+  ESCALAS_ABA: 'Escalas',
+
   SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw', // valor padrão das leituras (as funções do painel antigo usam CONFIG.SHEET_ID quando não recebem outra planilha)
   EXTRAS_ABA: 'Agentes', // só para o texto padrão das mensagens de erro
 
@@ -86,6 +91,7 @@ async function handleLoginSucesso() {
     el('loginScreen').hidden = true;
     el('appScreen').hidden = false;
     await carregarAgentes();
+    await carregarEscalas();
   } catch (e) {
     mostrarErroLogin('Erro ao verificar sua conta. Tente novamente.');
   }
@@ -134,6 +140,9 @@ function sair() {
   if (accessToken && window.google && google.accounts) { google.accounts.oauth2.revoke(accessToken, () => {}); }
   accessToken = null;
   linhasAgentes = [];
+  linhasEscala = [];
+  el('tabelaEscalaCorpo').innerHTML = '';
+  trocarAbaPrincipal('agentes');
   grupoAgentes = 'novos';
   el('userBox').hidden = true;
   el('appScreen').hidden = true;
@@ -663,8 +672,136 @@ async function atualizarStatusAgente(chave, novoStatus) {
 }
 
 
+// ---------- Escalas (aba "Escalas" da planilha da Pascom; só leitura no painel) ----------
+let linhasEscala = [];
+
+// "05/12/2026" -> Date; qualquer outra coisa (sem ano, data impossível) -> null
+function dataEscala(texto) {
+  const m = String(texto || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? d : null;
+}
+// "19h30" -> 1170, "10H" -> 600 (para ordenar as missas do mesmo dia)
+function minutosEscala(texto) {
+  const m = String(texto || '').match(/(\d{1,2})\s*[hH:]\s*(\d{2})?/);
+  return m ? Number(m[1]) * 60 + Number(m[2] || 0) : 0;
+}
+function diaSemanaEscala(d) {
+  return ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][d.getDay()];
+}
+function inicioDeHoje() {
+  const h = new Date();
+  return new Date(h.getFullYear(), h.getMonth(), h.getDate());
+}
+function nomeCurtoEscala(nome) {
+  const p = String(nome || '').trim().split(/\s+/)[0] || '';
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+}
+// Mensagem pronta do botão "Lembrar" (a pessoa que clica confere e envia)
+function linkLembreteEscala(l) {
+  const base = linkWhatsApp(l.whatsapp);
+  if (!base || !l.dia) return '';
+  const dd = String(l.dia.getDate()).padStart(2, '0') + '/' + String(l.dia.getMonth() + 1).padStart(2, '0');
+  const texto = 'Olá, ' + nomeCurtoEscala(l.nome) + '! Lembrando que você está na escala' +
+    (l.funcao ? ' (' + l.funcao + ')' : '') + ': ' + diaSemanaEscala(l.dia) + ', ' + dd +
+    (l.horario ? ', às ' + l.horario : '') + '. Chegue 30 minutos antes. ' +
+    (l.obs ? l.obs + ' ' : '') + 'Pascom 🙏';
+  return base + '?text=' + encodeURIComponent(texto);
+}
+
+async function carregarEscalas() {
+  const statusMsg = el('statusMsgEscala');
+  statusMsg.textContent = 'Carregando a escala...';
+  try {
+    const valores = await buscarValoresSheet(CONFIG.ESCALAS_RANGE, CONFIG.AGENTES_SHEET_ID);
+    linhasEscala = valores.map((row) => ({
+      data: (row[0] || '').trim(), dia: dataEscala(row[0]), horario: (row[1] || '').trim(), funcao: (row[2] || '').trim(),
+      nome: (row[3] || '').trim(), whatsapp: (row[4] || '').trim(), obs: (row[5] || '').trim(),
+    })).filter(l => l.data || l.nome);
+    const funcoes = [...new Set(linhasEscala.map(l => l.funcao).filter(Boolean))].sort();
+    const sel = el('filtroFuncaoEscala');
+    const antes = sel.value;
+    sel.innerHTML = '<option value="">Todas as funções</option>' + funcoes.map(f => `<option value="${escapeAttr(escapeHtml(f))}">${escapeHtml(f)}</option>`).join('');
+    sel.value = funcoes.includes(antes) ? antes : '';
+    renderizarEscalas();
+  } catch (e) {
+    linhasEscala = [];
+    el('tabelaEscalaCorpo').innerHTML = '';
+    statusMsg.textContent = e.message === 'SEM_PERMISSAO'
+      ? 'Sua conta Google não tem permissão de acesso à planilha da Pascom.'
+      : e.message === 'STATUS_400'
+        ? 'A aba "' + CONFIG.ESCALAS_ABA + '" ainda não existe na planilha Pascom_Cadastros_e_Atas. Crie a aba e toque em Atualizar.'
+        : 'Erro ao carregar a escala. Tente de novo.';
+  }
+}
+
+function renderizarEscalas() {
+  const termo = norm(el('buscaEscala').value.trim());
+  const funcao = el('filtroFuncaoEscala').value;
+  const periodo = el('filtroPeriodoEscala').value;
+  const hoje = inicioDeHoje();
+  const futuras = linhasEscala.filter(l => l.dia && l.dia >= hoje);
+  const proximoDia = futuras.length ? Math.min(...futuras.map(l => l.dia.getTime())) : null;
+
+  // Linha com data ilegível aparece em "Próximas" e "Todas", marcada, para ninguém sumir da escala sem perceber.
+  const lista = linhasEscala.filter(l =>
+    (!termo || norm(l.nome).includes(termo)) &&
+    (!funcao || l.funcao === funcao) &&
+    (periodo === 'todas' || (periodo === 'passadas' ? (l.dia && l.dia < hoje) : (!l.dia || l.dia >= hoje)))
+  ).sort((a, b) => ((a.dia ? a.dia.getTime() : Infinity) - (b.dia ? b.dia.getTime() : Infinity)) || (minutosEscala(a.horario) - minutosEscala(b.horario)));
+  if (periodo === 'passadas') lista.reverse();
+
+  const semData = linhasEscala.filter(l => !l.dia).length;
+  el('statusMsgEscala').textContent = lista.length + ' horário(s) na lista.' +
+    (semData ? ' Atenção: ' + semData + ' linha(s) sem data válida (use dia/mês/ano).' : '') +
+    (periodo === 'proximas' && linhasEscala.length && !futuras.length ? ' A escala acabou: cadastre as próximas datas.' : '');
+
+  const corpo = el('tabelaEscalaCorpo');
+  if (!lista.length) { corpo.innerHTML = '<tr><td colspan="6">Nenhum horário encontrado.</td></tr>'; return; }
+  corpo.innerHTML = lista.map(l => {
+    const lembrete = l.dia && l.dia >= hoje ? linkLembreteEscala(l) : '';
+    const dia = l.dia ? `<strong>${escapeHtml(l.data)}</strong><br><small>${diaSemanaEscala(l.dia)}</small>`
+      : `<span class="status-pill pendente">${escapeHtml(l.data || 'sem data')}</span>`;
+    return `<tr class="${l.dia && l.dia.getTime() === proximoDia ? 'escala-proxima' : ''}">
+      <td data-label="Data">${dia}</td>
+      <td data-label="Horário">${escapeHtml(l.horario)}</td>
+      <td data-label="Função">${escapeHtml(l.funcao)}</td>
+      <td data-label="Responsável"><strong>${escapeHtml(l.nome || '— sem responsável —')}</strong>${l.obs ? `<br><small>${escapeHtml(l.obs)}</small>` : ''}</td>
+      <td data-label="WhatsApp">${escapeHtml(l.whatsapp)}</td>
+      <td data-label="Ação" class="no-print">${lembrete ? `<a href="${escapeAttr(lembrete)}" target="_blank" rel="noopener" class="btn-acao">💬 Lembrar</a>` : ''}</td>
+    </tr>`;
+  }).join('');
+}
+
+function trocarAbaPrincipal(aba) {
+  const escalas = aba === 'escalas';
+  el('abaEscalas').hidden = !escalas;
+  el('abaAgentes').hidden = escalas;
+  [['btnAbaAgentes', !escalas], ['btnAbaEscalas', escalas]].forEach(([id, ativa]) => {
+    el(id).classList.toggle('ativa', ativa);
+    el(id).setAttribute('aria-pressed', String(ativa));
+  });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   iniciarBotaoGoogle();
+
+  // Seções e Escalas
+  el('btnAbaAgentes').addEventListener('click', () => trocarAbaPrincipal('agentes'));
+  el('btnAbaEscalas').addEventListener('click', () => trocarAbaPrincipal('escalas'));
+  el('buscaEscala').addEventListener('input', renderizarEscalas);
+  el('filtroFuncaoEscala').addEventListener('change', renderizarEscalas);
+  el('filtroPeriodoEscala').addEventListener('change', renderizarEscalas);
+  el('btnAtualizarEscala').addEventListener('click', carregarEscalas);
+  el('btnImprimirEscala').addEventListener('click', () => window.print());
+  el('abaEscalas').addEventListener('click', (e) => {
+    const b = e.target.closest('.btn-ajuda');
+    if (!b) return;
+    const caixa = el(b.dataset.ajuda);
+    caixa.hidden = !caixa.hidden;
+    b.setAttribute('aria-expanded', String(!caixa.hidden));
+  });
 
   // Agentes da Pascom
   el('buscaAgentes').addEventListener('input', renderizarAgentes);

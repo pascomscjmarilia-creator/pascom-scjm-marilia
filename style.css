@@ -837,3 +837,9 @@ a.btn-inicio:active { transform: translateY(0); box-shadow: 0 2px 6px rgba(89, 2
 a.btn-inicio:focus-visible { outline: 3px solid var(--vinho, #7a1f2b); outline-offset: 3px; }
 @media (max-width: 640px) { a.btn-inicio { display: flex; justify-content: center; width: 100%; } }
 @media print { a.btn-inicio { display: none !important; } }
+
+/* Escalas */
+.abas-principais { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.escala-titulo { margin: 0 0 10px; color: var(--vinho, #7a1f2b); }
+tr.escala-proxima, tr.escala-proxima td { background: #fff4d6; }
+#abaEscalas[hidden], #abaAgentes[hidden] { display: none; }
