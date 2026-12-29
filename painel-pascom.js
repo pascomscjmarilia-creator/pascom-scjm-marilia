@@ -15,6 +15,8 @@ const CONFIG = {
   // Escalas (mesma planilha), aba "Escalas": A Data · B Horário · C Função · D Responsável · E WhatsApp · F Observação
   ESCALAS_RANGE: 'Escalas!A2:F',
   ESCALAS_ABA: 'Escalas',
+  // Calendário (mesma planilha), aba "Calendario": A Data · B Atividade · C Horário · D Local
+  CALENDARIO_RANGE: 'Calendario!A2:D',
   ESCALAS_FUNCAO: 'Datashow',
 
   SHEET_ID: '1x3Tq-t8P4QSgpAMVzGKcLpaYDlEyngv9Dzbz5fQpLyw', // valor padrão das leituras (as funções do painel antigo usam CONFIG.SHEET_ID quando não recebem outra planilha)
@@ -95,6 +97,7 @@ async function handleLoginSucesso() {
     el('appScreen').hidden = false;
     await carregarAgentes();
     await carregarEscalas();
+    await carregarCalendario();
   } catch (e) {
     mostrarErroLogin('Erro ao verificar sua conta. Tente novamente.');
   }
@@ -997,11 +1000,58 @@ function trocarSubEscala(qual) {
   if (nova) { sugerirPeriodo(); atualizarListaPessoas(); renderizarRascunho(); }
 }
 
+// ---------- Calendário (aba "Calendario"; só leitura) ----------
+let linhasCal = [];
+
+async function carregarCalendario() {
+  const statusMsg = el('statusMsgCal');
+  statusMsg.textContent = 'Carregando o calendário...';
+  try {
+    const valores = await buscarValoresSheet(CONFIG.CALENDARIO_RANGE, CONFIG.AGENTES_SHEET_ID);
+    linhasCal = valores.map((row) => ({
+      data: (row[0] || '').trim(), dia: dataEscala(row[0]), atividade: (row[1] || '').trim(),
+      horario: (row[2] || '').trim(), local: (row[3] || '').trim(),
+    })).filter(l => l.data || l.atividade);
+    renderizarCalendario();
+  } catch (e) {
+    linhasCal = [];
+    el('tabelaCalCorpo').innerHTML = '';
+    statusMsg.textContent = e.message === 'SEM_PERMISSAO'
+      ? 'Sua conta Google não tem permissão de acesso à planilha da Pascom.'
+      : e.message === 'STATUS_400'
+        ? 'A aba "Calendario" não existe na planilha.'
+        : 'Erro ao carregar o calendário. Tente de novo.';
+  }
+}
+
+function renderizarCalendario() {
+  const periodo = el('filtroPeriodoCal').value;
+  const hoje = inicioDeHoje();
+  const futuras = linhasCal.filter(l => l.dia && l.dia >= hoje);
+  const proximoDia = futuras.length ? Math.min(...futuras.map(l => l.dia.getTime())) : null;
+  const lista = linhasCal.filter(l => periodo === 'todas' || (periodo === 'passadas' ? (l.dia && l.dia < hoje) : (!l.dia || l.dia >= hoje)))
+    .sort((a, b) => (a.dia ? a.dia.getTime() : Infinity) - (b.dia ? b.dia.getTime() : Infinity));
+  if (periodo === 'passadas') lista.reverse();
+
+  el('statusMsgCal').textContent = lista.length + ' data(s) na lista.';
+  const corpo = el('tabelaCalCorpo');
+  if (!lista.length) { corpo.innerHTML = '<tr><td colspan="4">Nenhuma data encontrada.</td></tr>'; return; }
+  corpo.innerHTML = lista.map(l => {
+    const dia = l.dia ? `<strong>${escapeHtml(l.data)}</strong><br><small>${diaSemanaEscala(l.dia)}</small>`
+      : `<span class="status-pill pendente">${escapeHtml(l.data || 'sem data')}</span>`;
+    return `<tr class="${l.dia && l.dia.getTime() === proximoDia ? 'escala-proxima' : ''}">
+      <td data-label="Data">${dia}</td>
+      <td data-label="Atividade"><strong>${escapeHtml(l.atividade)}</strong></td>
+      <td data-label="Horário">${escapeHtml(l.horario || '—')}</td>
+      <td data-label="Local">${escapeHtml(l.local || '—')}</td>
+    </tr>`;
+  }).join('');
+}
+
 function trocarAbaPrincipal(aba) {
-  const escalas = aba === 'escalas';
-  el('abaEscalas').hidden = !escalas;
-  el('abaAgentes').hidden = escalas;
-  [['btnAbaAgentes', !escalas], ['btnAbaEscalas', escalas]].forEach(([id, ativa]) => {
+  [['btnAbaAgentes', 'abaAgentes', 'agentes'], ['btnAbaEscalas', 'abaEscalas', 'escalas'], ['btnAbaCalendario', 'abaCalendario', 'calendario']].forEach(([id, painel, nome]) => {
+    const ativa = aba === nome;
+    el(painel).hidden = !ativa;
     el(id).classList.toggle('ativa', ativa);
     el(id).setAttribute('aria-pressed', String(ativa));
   });
@@ -1013,6 +1063,10 @@ window.addEventListener('DOMContentLoaded', () => {
   // Seções e Escalas
   el('btnAbaAgentes').addEventListener('click', () => trocarAbaPrincipal('agentes'));
   el('btnAbaEscalas').addEventListener('click', () => trocarAbaPrincipal('escalas'));
+  el('btnAbaCalendario').addEventListener('click', () => trocarAbaPrincipal('calendario'));
+  el('filtroPeriodoCal').addEventListener('change', renderizarCalendario);
+  el('btnAtualizarCal').addEventListener('click', carregarCalendario);
+  el('btnImprimirCal').addEventListener('click', () => window.print());
   el('buscaEscala').addEventListener('input', renderizarEscalas);
   el('filtroFuncaoEscala').addEventListener('change', renderizarEscalas);
   el('filtroPeriodoEscala').addEventListener('change', renderizarEscalas);

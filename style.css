@@ -842,7 +842,8 @@ a.btn-inicio:focus-visible { outline: 3px solid var(--vinho, #7a1f2b); outline-o
 .abas-principais { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
 .escala-titulo { margin: 0 0 10px; color: var(--vinho, #7a1f2b); }
 tr.escala-proxima, tr.escala-proxima td { background: #fff4d6; }
-#abaEscalas[hidden], #abaAgentes[hidden] { display: none; }
+#abaEscalas[hidden], #abaAgentes[hidden], #abaCalendario[hidden] { display: none; }
+@media (max-width: 640px) { #tabelaCal td[data-label="Local"], #tabelaCal td[data-label="Horário"] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; } }
 
 /* Nova escala */
 .nova-caixa { background: #fff; border: 1px solid var(--cinza-borda); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }

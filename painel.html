@@ -8,7 +8,7 @@
 <meta property="og:description" content="Painel interno de cadastro de agentes da Pascom.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://pascomscjmarilia-creator.github.io/pascom-scjm-marilia/og-image.png">
-<link rel="stylesheet" href="style.css?v=20261203b">
+<link rel="stylesheet" href="style.css?v=20261228a">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -37,6 +37,7 @@
 <div class="abas-principais no-print" role="group" aria-label="Seções do painel">
         <button type="button" id="btnAbaAgentes" class="sub-aba-ag ativa" aria-pressed="true">👥 Agentes</button>
         <button type="button" id="btnAbaEscalas" class="sub-aba-ag" aria-pressed="false">📅 Escala - Datashow</button>
+        <button type="button" id="btnAbaCalendario" class="sub-aba-ag" aria-pressed="false">🗓️ Calendário</button>
       </div>
 
 <div id="abaAgentes" class="conteudo-aba">
@@ -239,10 +240,39 @@
         </div>
       </div>
 
-      
+      <div id="abaCalendario" class="conteudo-aba" hidden>
+        <h2 class="escala-titulo">🗓️ Calendário da PASCOM</h2>
+
+        <div class="filtros">
+          <select id="filtroPeriodoCal">
+            <option value="proximas">Próximas</option>
+            <option value="passadas">Já passaram</option>
+            <option value="todas">Todas</option>
+          </select>
+          <button id="btnAtualizarCal" title="Recarregar dados da planilha">🔄 Atualizar</button>
+          <button id="btnImprimirCal" title="Imprimir a lista filtrada">🖨️ Imprimir lista</button>
+        </div>
+
+        <p class="modal-intro no-print" style="margin:0 0 10px;">Para mudar uma data, edite a planilha <em>Pascom_Cadastros_e_Atas</em>, aba <em>Calendario</em>, e toque em <em>🔄 Atualizar</em>. O assistente do WhatsApp usa o calendário da paróquia: avise a secretaria se a data mudar. A data destacada em amarelo é a próxima.</p>
+
+        <p id="statusMsgCal" class="status"></p>
+
+        <table id="tabelaCal">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Atividade</th>
+              <th>Horário</th>
+              <th>Local</th>
+            </tr>
+          </thead>
+          <tbody id="tabelaCalCorpo"></tbody>
+        </table>
+      </div>
+
     </section>
   </main>
 
-  <script src="painel-pascom.js?v=20261203b"></script>
+  <script src="painel-pascom.js?v=20261228a"></script>
 </body>
 </html>
