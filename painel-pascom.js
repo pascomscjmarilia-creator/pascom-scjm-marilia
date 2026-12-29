@@ -144,6 +144,10 @@ async function buscarValoresSheet(range, sheetId) {
 
 function sair() {
   if (rascunhoComNomes() && !confirm('A nova escala ainda não foi salva. Sair mesmo assim e perder o rascunho?')) return;
+  if (calMudou() && !confirm('As mudanças no calendário não foram salvas. Sair mesmo assim?')) return;
+  fecharEdicaoCal();
+  linhasCal = [];
+  el('tabelaCalCorpo').innerHTML = '';
   rascunhoEscala = [];
   renderizarRascunho();
   el('listaPessoas').innerHTML = '';
@@ -1000,8 +1004,136 @@ function trocarSubEscala(qual) {
   if (nova) { sugerirPeriodo(); atualizarListaPessoas(); renderizarRascunho(); }
 }
 
-// ---------- Calendário (aba "Calendario"; só leitura) ----------
+// ---------- Calendário (aba "Calendario") ----------
 let linhasCal = [];
+let edicaoCal = null; // { base, linhas: [{ id, data, antes, atividade, horario, local }], apagadas }
+let proximoIdCal = 1;
+let gravandoCal = false;
+const CABECALHO_CAL = ['Data', 'Atividade', 'Horário', 'Local'];
+
+// Linhas da planilha sem as vazias, sempre com as 4 colunas
+function limparCal(valores) {
+  return valores.map(r => [0, 1, 2, 3].map(i => String(r[i] || '').trim())).filter(r => r.some(Boolean));
+}
+async function lerCal() {
+  return (await pedirSheets('/values/' + encodeURIComponent(CONFIG.CALENDARIO_RANGE))).values || [];
+}
+// O que está nos campos agora, no formato da planilha
+function camposCal() {
+  return limparCal(edicaoCal.linhas.map(l => {
+    const d = l.data ? lerCampoData(l.data) : null;
+    return [d ? textoData(d) : l.antes, l.atividade, l.horario, l.local];
+  }));
+}
+function calMudou() {
+  return !!edicaoCal && (edicaoCal.apagadas > 0 || JSON.stringify(camposCal()) !== edicaoCal.base);
+}
+
+function mostrarEdicaoCal(editando) {
+  el('editorCal').hidden = !editando;
+  el('verCal').hidden = editando;
+}
+function fecharEdicaoCal() {
+  edicaoCal = null;
+  el('tabelaCalEditCorpo').innerHTML = '';
+  el('statusMsgCalEdit').textContent = '';
+  el('btnEntrarDeNovoCal').hidden = true;
+  mostrarEdicaoCal(false);
+}
+function renderizarEdicaoCal() {
+  el('tabelaCalEditCorpo').innerHTML = edicaoCal.linhas.map(l => {
+    const campo = (nome, valor, rotulo, tipo) => `<input type="${tipo || 'text'}" data-id="${l.id}" data-campo="${nome}" value="${escapeAttr(escapeHtml(valor))}" aria-label="${rotulo}">`;
+    return `<tr data-linha="${l.id}">
+      <td data-label="Data">${campo('data', l.data, 'Data', 'date')}${!l.data && l.antes ? `<br><small>na planilha: ${escapeHtml(l.antes)}</small>` : ''}</td>
+      <td data-label="Atividade">${campo('atividade', l.atividade, 'Atividade')}</td>
+      <td data-label="Horário">${campo('horario', l.horario, 'Horário')}</td>
+      <td data-label="Local">${campo('local', l.local, 'Local')}</td>
+      <td><button type="button" class="btn-acao" data-apagar="${l.id}" title="Apagar esta data">🗑️ Apagar</button></td>
+    </tr>`;
+  }).join('');
+}
+function novaLinhaCal(r) {
+  const d = dataEscala(r[0]);
+  return { id: proximoIdCal++, data: d ? valorCampoData(d) : '', antes: d ? '' : r[0], atividade: r[1], horario: r[2], local: r[3] };
+}
+
+async function editarCalendario() {
+  const msg = el('statusMsgCal');
+  el('btnEditarCal').disabled = true;
+  msg.textContent = 'Abrindo para edição...';
+  try {
+    const atuais = limparCal(await lerCal()); // sempre edita o que está na planilha agora
+    edicaoCal = { base: JSON.stringify(atuais), linhas: atuais.map(novaLinhaCal), apagadas: 0 };
+    renderizarEdicaoCal();
+    el('statusMsgCalEdit').textContent = '';
+    mostrarEdicaoCal(true);
+    renderizarCalendario();
+  } catch (e) {
+    msg.textContent = e.status === 401 ? 'Sua sessão do Google expirou. Saia, entre de novo e toque em Editar.'
+      : 'Não consegui abrir para edição. Tente de novo.';
+  } finally {
+    el('btnEditarCal').disabled = false;
+  }
+}
+
+function adicionarLinhaCal() {
+  const l = novaLinhaCal(['', '', '', '']);
+  edicaoCal.linhas.push(l);
+  renderizarEdicaoCal();
+  el('tabelaCalEditCorpo').querySelector(`input[data-id="${l.id}"]`).focus();
+}
+
+function cancelarEdicaoCal() {
+  if (gravandoCal) return;
+  if (calMudou() && !confirm('Sair da edição sem salvar? As mudanças serão perdidas.')) return;
+  fecharEdicaoCal();
+  carregarCalendario();
+}
+
+async function salvarCalendario() {
+  if (gravandoCal) return;
+  const msg = el('statusMsgCalEdit');
+  const novas = camposCal();
+  const ruins = novas.filter(r => !dataEscala(r[0]) || !r[1]);
+  if (ruins.length) {
+    msg.textContent = 'Não salvei: falta data ou atividade em ' + ruins.length + ' linha(s): ' + ruins.map(r => r[0] || r[1] || r[2] || r[3]).join(', ') + '.';
+    return;
+  }
+  if (!novas.length) { msg.textContent = 'Não salvei: o calendário ficaria vazio. Deixe ao menos uma data ou toque em Cancelar.'; return; }
+  if (!calMudou()) { fecharEdicaoCal(); carregarCalendario(); return; }
+  if (!confirm('Salvar o calendário com ' + novas.length + ' data(s)?' + (edicaoCal.apagadas ? '\n\nAtenção: ' + edicaoCal.apagadas + ' data(s) serão apagadas.' : ''))) return;
+  gravandoCal = true;
+  el('btnSalvarCal').disabled = true;
+  el('btnEntrarDeNovoCal').hidden = true;
+  msg.textContent = 'Salvando...';
+  try {
+    const atuais = await lerCal();
+    if (JSON.stringify(limparCal(atuais)) !== edicaoCal.base) {
+      msg.textContent = 'Não salvei: alguém mudou o calendário enquanto você editava. Anote suas mudanças, toque em Cancelar e edite de novo.';
+      return;
+    }
+    novas.sort((a, b) => dataEscala(a[0]) - dataEscala(b[0]));
+    // Grava a aba de uma vez: as linhas que sobraram ficam em branco. RAW: nada vira fórmula.
+    const linhas = novas.slice();
+    while (linhas.length < atuais.length) linhas.push(['', '', '', '']);
+    const aba = CONFIG.CALENDARIO_RANGE.split('!')[0];
+    await pedirSheets('/values:batchUpdate', { valueInputOption: 'RAW', data: [{ range: aba + '!A1:D' + (linhas.length + 1), values: [CABECALHO_CAL, ...linhas] }] });
+    fecharEdicaoCal();
+    el('filtroPeriodoCal').value = 'proximas';
+    await carregarCalendario();
+    el('statusMsgCal').textContent = '✅ Calendário salvo. ' + el('statusMsgCal').textContent;
+  } catch (e) {
+    if (e.status === 401) {
+      msg.textContent = 'Sua sessão do Google expirou e nada foi salvo. Toque em Entrar de novo e depois em Salvar.';
+      el('btnEntrarDeNovoCal').hidden = false;
+    } else {
+      msg.textContent = mensagemErroGravacao(e, CONFIG.CALENDARIO_RANGE.split('!')[0], 'planilha Pascom_Cadastros_e_Atas');
+    }
+  } finally {
+    gravandoCal = false;
+    el('btnSalvarCal').disabled = false;
+  }
+}
 
 async function carregarCalendario() {
   const statusMsg = el('statusMsgCal');
@@ -1090,7 +1222,25 @@ window.addEventListener('DOMContentLoaded', () => {
     rascunhoEscala = rascunhoEscala.filter(r => r.id !== Number(b.dataset.remover));
     renderizarRascunho(); el('statusMsgNova').textContent = resumoRascunho();
   });
-  window.addEventListener('beforeunload', (e) => { if (rascunhoComNomes()) { e.preventDefault(); e.returnValue = ''; } });
+  // Edição do calendário
+  el('btnEditarCal').addEventListener('click', editarCalendario);
+  el('btnMaisCal').addEventListener('click', adicionarLinhaCal);
+  el('btnSalvarCal').addEventListener('click', salvarCalendario);
+  el('btnCancelarCal').addEventListener('click', cancelarEdicaoCal);
+  el('btnEntrarDeNovoCal').addEventListener('click', () => { el('btnEntrarDeNovoCal').hidden = true; el('statusMsgCalEdit').textContent = 'Depois de entrar, toque em Salvar.'; if (clienteGoogle) clienteGoogle.requestAccessToken(); });
+  el('tabelaCalEditCorpo').addEventListener('input', (e) => {
+    const l = edicaoCal && edicaoCal.linhas.find(x => x.id === Number(e.target.dataset.id));
+    if (l) l[e.target.dataset.campo] = e.target.value;
+  });
+  el('tabelaCalEditCorpo').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-apagar]');
+    if (!b) return;
+    const l = edicaoCal.linhas.find(x => x.id === Number(b.dataset.apagar));
+    if (l.data || l.antes || l.atividade) edicaoCal.apagadas++;
+    edicaoCal.linhas = edicaoCal.linhas.filter(x => x !== l);
+    renderizarEdicaoCal();
+  });
+  window.addEventListener('beforeunload', (e) => { if (rascunhoComNomes() || calMudou()) { e.preventDefault(); e.returnValue = ''; } });
   el('abaEscalas').addEventListener('click', (e) => {
     const b = e.target.closest('.btn-ajuda');
     if (!b) return;

@@ -843,6 +843,11 @@ a.btn-inicio:focus-visible { outline: 3px solid var(--vinho, #7a1f2b); outline-o
 .escala-titulo { margin: 0 0 10px; color: var(--vinho, #7a1f2b); }
 tr.escala-proxima, tr.escala-proxima td { background: #fff4d6; }
 #abaEscalas[hidden], #abaAgentes[hidden], #abaCalendario[hidden] { display: none; }
+#verCal[hidden], #editorCal[hidden] { display: none; }
+#tabelaCalEdit input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--cinza-borda); border-radius: 6px; font: inherit; }
+#tabelaCalEdit td:nth-child(2) { width: 38%; }
+#tabelaCalEdit td:nth-child(4) { width: 24%; }
+@media (max-width: 640px) { #tabelaCalEdit td, #tabelaCalEdit td:nth-child(2), #tabelaCalEdit td:nth-child(4) { display: block; width: auto; } #tabelaCalEdit td::before { display: block; } }
 @media (max-width: 640px) { #tabelaCal td[data-label="Local"], #tabelaCal td[data-label="Horário"] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; } }
 
 /* Nova escala */

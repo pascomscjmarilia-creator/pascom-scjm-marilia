@@ -8,7 +8,7 @@
 <meta property="og:description" content="Painel interno de cadastro de agentes da Pascom.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://pascomscjmarilia-creator.github.io/pascom-scjm-marilia/og-image.png">
-<link rel="stylesheet" href="style.css?v=20261228a">
+<link rel="stylesheet" href="style.css?v=20261228b">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -243,6 +243,7 @@
       <div id="abaCalendario" class="conteudo-aba" hidden>
         <h2 class="escala-titulo">🗓️ Calendário da PASCOM</h2>
 
+        <div id="verCal">
         <div class="filtros">
           <select id="filtroPeriodoCal">
             <option value="proximas">Próximas</option>
@@ -251,9 +252,10 @@
           </select>
           <button id="btnAtualizarCal" title="Recarregar dados da planilha">🔄 Atualizar</button>
           <button id="btnImprimirCal" title="Imprimir a lista filtrada">🖨️ Imprimir lista</button>
+          <button id="btnEditarCal" title="Mudar, acrescentar ou apagar datas">✏️ Editar calendário</button>
         </div>
 
-        <p class="modal-intro no-print" style="margin:0 0 10px;">Para mudar uma data, edite a planilha <em>Pascom_Cadastros_e_Atas</em>, aba <em>Calendario</em>, e toque em <em>🔄 Atualizar</em>. O assistente do WhatsApp usa o calendário da paróquia: avise a secretaria se a data mudar. A data destacada em amarelo é a próxima.</p>
+        <p class="modal-intro no-print" style="margin:0 0 10px;">Para mudar, toque em <em>✏️ Editar calendário</em>. O assistente do WhatsApp usa o calendário da paróquia: avise a secretaria se a data mudar. A data destacada em amarelo é a próxima.</p>
 
         <p id="statusMsgCal" class="status"></p>
 
@@ -268,11 +270,27 @@
           </thead>
           <tbody id="tabelaCalCorpo"></tbody>
         </table>
+        </div>
+
+        <div id="editorCal" class="no-print" hidden>
+          <p class="modal-intro" style="margin:0 0 10px;">Mude o que quiser e toque em <strong>💾 Salvar calendário</strong> no final. Nada é gravado antes disso. Ao salvar, as datas são colocadas em ordem.</p>
+          <table id="tabelaCalEdit">
+            <thead><tr><th>Data</th><th>Atividade</th><th>Horário</th><th>Local</th><th></th></tr></thead>
+            <tbody id="tabelaCalEditCorpo"></tbody>
+          </table>
+          <div class="nova-linha">
+            <button type="button" id="btnMaisCal" class="btn-nova secundario">➕ Adicionar data</button>
+            <button type="button" id="btnSalvarCal" class="btn-nova">💾 Salvar calendário</button>
+            <button type="button" id="btnCancelarCal" class="btn-nova secundario">Cancelar</button>
+            <button type="button" id="btnEntrarDeNovoCal" class="btn-nova secundario" hidden>Entrar de novo</button>
+          </div>
+          <p id="statusMsgCalEdit" class="status" role="status"></p>
+        </div>
       </div>
 
     </section>
   </main>
 
-  <script src="painel-pascom.js?v=20261228a"></script>
+  <script src="painel-pascom.js?v=20261228b"></script>
 </body>
 </html>
